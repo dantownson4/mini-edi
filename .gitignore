@@ -1,0 +1,16 @@
+# Blender source & backup files (not needed for the web app; .glb is exported)
+assets/*.blend
+assets/*.blend1
+assets/*.blend2
+
+# Raw OSM build inputs & Python caches (compiled assets/*.json are deployed)
+tools/edi_osm.json
+tools/edi_osm.json.gz
+tools/__pycache__/
+__pycache__/
+*.pyc
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.wrangler/
