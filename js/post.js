@@ -212,8 +212,11 @@ const FINAL_FS = /* glsl */ `
 
     vec2 v = vUv - 0.5;
     col *= 1.0 - dot(v, v) * 0.42;
-    gl_FragColor = linearToOutputTexel(vec4(max(col, 0.0), 1.0));
-    gl_FragColor.rgb += (paint2.a - 0.5) / 160.0;
+    // Explicitly encode Linear -> sRGB here so this.graded holds perceptual sRGB for FXAA
+    vec3 lin = max(col, 0.0);
+    vec3 srgb = mix(lin * 12.92, pow(lin, vec3(1.0 / 2.4)) * 1.055 - 0.055, step(vec3(0.0031308), lin));
+    srgb += (paint2.a - 0.5) / 160.0;
+    gl_FragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
   }`;
 
 export class Illustrator {
@@ -248,7 +251,7 @@ export class Illustrator {
     const noiseSize = mobile ? 512 : 1024;
     const noise = new THREE.WebGLRenderTarget(noiseSize, noiseSize, {
       wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true,
-      minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false, type: THREE.HalfFloatType,
+      minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false, type: THREE.UnsignedByteType,
     });
     this.draw(pass(NOISE_FS, {}), noise);
 
