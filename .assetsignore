@@ -1,0 +1,13 @@
+# Exclude server code, build tools, and source files from public static asset upload
+src/
+functions/
+tools/
+.git/
+.gitignore
+wrangler.toml
+Play.bat
+README.md
+DEPLOY.md
+assets/*.blend
+assets/*.blend1
+assets/*.blend2

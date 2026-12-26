@@ -1,3 +1,14 @@
 name = "mini-edi"
-compatibility_date = "2025-12-01"
-pages_build_output_dir = "."
+main = "src/worker.js"
+compatibility_date = "2026-12-26"
+
+[assets]
+directory = "."
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
