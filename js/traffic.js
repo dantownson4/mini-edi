@@ -13,9 +13,8 @@ import { along, lengths } from "./meshbuilder.js";
  */
 
 const DIRECT_ADSB_URLS = [
+  { name: "adsb.fi", url: `https://opendata.adsb.fi/api/v2/lat/${EDI.lat}/lon/${EDI.lon}/dist/22` },
   { name: "adsb.lol", url: `https://api.adsb.lol/v2/point/${EDI.lat}/${EDI.lon}/20` },
-  { name: "airplanes.live", url: `https://api.airplanes.live/v2/point/${EDI.lat}/${EDI.lon}/20` },
-  { name: "adsb.fi", url: `https://opendata.adsb.fi/api/v2/lat/${EDI.lat}/lon/${EDI.lon}/dist/20` },
 ];
 
 function classifyFlightPhase(altBaro, speedKt, verticalRate, distUnits) {
@@ -496,7 +495,9 @@ export class TrafficController {
       const verticalRate = Math.round(Number(a.baro_rate ?? a.geom_rate ?? 0));
       const phase = classifyFlightPhase(a.alt_baro, speedKt, verticalRate, distUnits);
 
-      if (callsign.length >= 4 && !this.routesCache.has(callsign)) {
+      if (a.route && (a.route.from || a.route.to)) {
+        this.routesCache.set(callsign, a.route);
+      } else if (callsign.length >= 4 && !this.routesCache.has(callsign)) {
         needRoutes.push({ callsign, lat: a.lat, lng: a.lon });
       }
 
@@ -517,7 +518,7 @@ export class TrafficController {
         verticalRate,
         phase,
         stand: phase === "AT GATE" ? nearestStand(pos) : "",
-        route: this.routesCache.get(callsign) || null,
+        route: a.route || this.routesCache.get(callsign) || null,
         distUnits,
         isSim: false,
       });

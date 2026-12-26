@@ -19,7 +19,7 @@ PORT = int(PORT_ARGS[0]) if PORT_ARGS else 8124
 
 EDI_LAT = 55.9500
 EDI_LON = -3.3725
-USER_AGENT = "MiniEDI/1.0 (Edinburgh Airport Miniature Live Tracker)"
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 # Simple in-memory caches so we stay very gentle on public community APIs
 _cache = {
@@ -28,10 +28,15 @@ _cache = {
     "routes": {},  # callsign -> {"ts": float, "route": dict}
 }
 
+FR24_URL = (
+    "https://data-cloud.flightradar24.com/zones/fcgi/feed.js"
+    "?faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=1&air=1&vehicles=0&estimated=1&maxage=14400&gliders=0&stats=0"
+    "&bounds=56.25,55.65,-3.95,-2.75"
+)
+
 FLIGHT_SOURCES = [
-    ("airplanes.live", f"https://api.airplanes.live/v2/point/{EDI_LAT}/{EDI_LON}/22"),
-    ("adsb.lol", f"https://api.adsb.lol/v2/point/{EDI_LAT}/{EDI_LON}/22"),
     ("adsb.fi", f"https://opendata.adsb.fi/api/v2/lat/{EDI_LAT}/lon/{EDI_LON}/dist/22"),
+    ("adsb.lol", f"https://api.adsb.lol/v2/point/{EDI_LAT}/{EDI_LON}/22"),
 ]
 
 
@@ -52,6 +57,44 @@ def fetch_flights():
         return _cache["flights"]["data"]
 
     errors = []
+
+    # 1. Flightradar24 live zone feed (ground + air + routes)
+    try:
+        data = _http_json(FR24_URL, timeout=5.5)
+        ac = []
+        for k, v in (data or {}).items():
+            if not isinstance(v, list) or len(v) < 15:
+                continue
+            try:
+                lat, lon = float(v[1]), float(v[2])
+            except (TypeError, ValueError):
+                continue
+            on_ground = bool(v[14])
+            cs = str(v[16] or v[13] or v[9] or v[0] or k).strip()
+            frm = str(v[11] or "").strip().upper()
+            to = str(v[12] or "").strip().upper()
+            ac.append({
+                "hex": str(v[0] or k).strip().lower(),
+                "flight": cs,
+                "r": str(v[9] or "").strip().upper(),
+                "t": str(v[8] or "").strip().upper(),
+                "lat": lat,
+                "lon": lon,
+                "track": float(v[3] or 0),
+                "alt_baro": "ground" if on_ground else int(v[4] or 0),
+                "gs": float(v[5] or 0),
+                "squawk": str(v[6] or ""),
+                "baro_rate": int(v[15] or 0),
+                "route": {"from": frm, "fromName": "", "to": to, "toName": ""} if (frm or to) else None,
+                "seen_pos": 1.0,
+            })
+        result = {"ok": True, "source": "live radar", "now": int(now * 1000), "ac": ac}
+        _cache["flights"] = {"ts": now, "data": result, "source": "live radar"}
+        return result
+    except Exception as exc:
+        errors.append(f"fr24: {exc}")
+
+    # 2. Community ADS-B feeds
     for name, url in FLIGHT_SOURCES:
         try:
             data = _http_json(url, timeout=5.5)

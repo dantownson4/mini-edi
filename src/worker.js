@@ -6,12 +6,16 @@
 
 const EDI_LAT = 55.95;
 const EDI_LON = -3.3725;
-const USER_AGENT = "MiniEDI/1.0 (Edinburgh Airport Miniature Live Tracker)";
+const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-const FLIGHT_SOURCES = [
-  ["airplanes.live", `https://api.airplanes.live/v2/point/${EDI_LAT}/${EDI_LON}/22`],
-  ["adsb.lol", `https://api.adsb.lol/v2/point/${EDI_LAT}/${EDI_LON}/22`],
+const FR24_URL =
+  "https://data-cloud.flightradar24.com/zones/fcgi/feed.js" +
+  "?faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=1&air=1&vehicles=0&estimated=1&maxage=14400&gliders=0&stats=0" +
+  "&bounds=56.25,55.65,-3.95,-2.75";
+
+const ADSB_SOURCES = [
   ["adsb.fi", `https://opendata.adsb.fi/api/v2/lat/${EDI_LAT}/lon/${EDI_LON}/dist/22`],
+  ["adsb.lol", `https://api.adsb.lol/v2/point/${EDI_LAT}/${EDI_LON}/22`],
 ];
 
 let memFlights = { ts: 0, body: null };
@@ -32,12 +36,48 @@ function jsonResponse(body, { status = 200, cacheSeconds = 0 } = {}) {
 }
 
 async function fetchJson(url, timeoutMs = 5500) {
-  const res = await fetch(url, {
-    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function parseFr24(data) {
+  const ac = [];
+  for (const [k, v] of Object.entries(data || {})) {
+    if (!Array.isArray(v) || v.length < 15) continue;
+    const lat = Number(v[1]);
+    const lon = Number(v[2]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const onGround = Boolean(v[14]);
+    const callsign = String(v[16] || v[13] || v[9] || v[0] || k).trim();
+    const from = String(v[11] || "").trim().toUpperCase();
+    const to = String(v[12] || "").trim().toUpperCase();
+    ac.push({
+      hex: String(v[0] || k).trim().toLowerCase(),
+      flight: callsign,
+      r: String(v[9] || "").trim().toUpperCase(),
+      t: String(v[8] || "").trim().toUpperCase(),
+      lat,
+      lon,
+      track: Number(v[3]) || 0,
+      alt_baro: onGround ? "ground" : (Number(v[4]) || 0),
+      gs: Number(v[5]) || 0,
+      squawk: String(v[6] || ""),
+      baro_rate: Number(v[15]) || 0,
+      route: from || to ? { from, fromName: "", to, toName: "" } : null,
+      seen_pos: 1.0,
+    });
+  }
+  return ac;
 }
 
 async function handleFlights(ctx) {
@@ -54,7 +94,22 @@ async function handleFlights(ctx) {
   }
 
   const errors = [];
-  for (const [name, url] of FLIGHT_SOURCES) {
+
+  // 1. Flightradar24 live zone feed (includes ground aircraft, types, registrations & origin/dest routes!)
+  try {
+    const data = await fetchJson(FR24_URL, 5500);
+    const ac = parseFr24(data);
+    const payload = { ok: true, source: "live radar", now, ac };
+    memFlights = { ts: now, body: payload };
+    const res = jsonResponse(payload, { cacheSeconds: 4 });
+    if (cache) ctx.waitUntil(cache.put(cacheKey, res.clone()).catch(() => {}));
+    return res;
+  } catch (err) {
+    errors.push(`fr24: ${err.message}`);
+  }
+
+  // 2. Community ADS-B feeds (adsb.fi, adsb.lol)
+  for (const [name, url] of ADSB_SOURCES) {
     try {
       const data = await fetchJson(url, 5500);
       const ac = data.ac || data.aircraft || [];
@@ -68,7 +123,7 @@ async function handleFlights(ctx) {
     }
   }
 
-  // OpenSky bbox fallback around Edinburgh Airport
+  // 3. OpenSky bbox fallback around Edinburgh Airport
   try {
     const osUrl =
       "https://opensky-network.org/api/states/all" +
