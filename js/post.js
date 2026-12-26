@@ -196,9 +196,9 @@ export class Illustrator {
     this.scene.add(this.quad);
 
     const target = (o) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...o });
-    // 2x MSAA on desktop (half bandwidth of 4x, crisp with ink outlines); 0 on mobile to avoid slow WebGL2 tile resolves
+    // 2x MSAA keeps edges crisp on both desktop and high-DPI mobile screens at half the bandwidth of 4x
     this.main = target({
-      samples: mobile ? 0 : 2,
+      samples: 2,
       depthBuffer: true,
       depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType),
     });
