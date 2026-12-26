@@ -69,6 +69,36 @@ const BLUR_FS = /* glsl */ `
     gl_FragColor = vec4(c / w, 1.0);
   }`;
 
+const FXAA_FS = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tSrc;
+  uniform vec2 px;
+  float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+  void main() {
+    vec3 rgbNW = texture2D(tSrc, vUv + vec2(-px.x, -px.y)).rgb;
+    vec3 rgbNE = texture2D(tSrc, vUv + vec2( px.x, -px.y)).rgb;
+    vec3 rgbSW = texture2D(tSrc, vUv + vec2(-px.x,  px.y)).rgb;
+    vec3 rgbSE = texture2D(tSrc, vUv + vec2( px.x,  px.y)).rgb;
+    vec3 rgbM  = texture2D(tSrc, vUv).rgb;
+    float lNW = luma(rgbNW), lNE = luma(rgbNE), lSW = luma(rgbSW), lSE = luma(rgbSE), lM = luma(rgbM);
+    float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+    float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+    vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+    float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+    float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+    dir = clamp(dir * rcpDirMin, vec2(-8.0), vec2(8.0)) * px;
+    vec3 rgbA = 0.5 * (
+      texture2D(tSrc, vUv + dir * (1.0 / 3.0 - 0.5)).rgb +
+      texture2D(tSrc, vUv + dir * (2.0 / 3.0 - 0.5)).rgb
+    );
+    vec3 rgbB = rgbA * 0.5 + 0.25 * (
+      texture2D(tSrc, vUv + dir * -0.5).rgb +
+      texture2D(tSrc, vUv + dir *  0.5).rgb
+    );
+    float lB = luma(rgbB);
+    gl_FragColor = vec4((lB < lMin || lB > lMax) ? rgbA : rgbB, 1.0);
+  }`;
+
 const FINAL_FS = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tScene, tDepth, tBlur, tBloom, tNoise;
@@ -108,14 +138,15 @@ const FINAL_FS = /* glsl */ `
     vec4 paint2 = texture2D(tNoise, ground / 9.0);
     float blurMask = tiltOn * smoothstep(0.2, 0.42, abs(vUv.y - 0.5));
 
-    // Ink lines where the surface folds or steps
-    vec2 px = max(1.0, dpr * 0.8) / res;
+    // Ink lines where the surface folds or steps (softened when zoomed out so mobile stays clean, not stippled)
+    vec2 px = max(1.0, dpr * 0.75) / res;
     float d = surface(vUv);
     float lap = abs(surface(vUv + vec2(px.x, 0.0)) + surface(vUv - vec2(px.x, 0.0)) - 2.0 * d)
               + abs(surface(vUv + vec2(0.0, px.y)) + surface(vUv - vec2(0.0, px.y)) - 2.0 * d);
     float world = lap * range;
     float unit = 1.0 / ppu;
-    float ink = smoothstep(0.55 * unit + 0.012, 2.6 * unit + 0.09, world) * inkAmount;
+    float zoomFade = smoothstep(1.6, 5.2, ppu);
+    float ink = smoothstep(0.65 * unit + 0.015, 2.8 * unit + 0.1, world) * inkAmount * (0.35 + 0.65 * zoomFade);
 
     vec3 sharp = texture2D(tScene, vUv).rgb;
     sharp *= mix(vec3(1.0), vec3(0.2, 0.27, 0.42), ink);
@@ -204,6 +235,7 @@ export class Illustrator {
     });
     this.half = [target({ type: THREE.UnsignedByteType }), target({ type: THREE.UnsignedByteType })];
     this.quarter = [target(), target()];
+    this.graded = target({ type: THREE.UnsignedByteType });
 
     const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({
       vertexShader: QUAD_VS, fragmentShader, uniforms, depthTest: false, depthWrite: false,
@@ -211,6 +243,7 @@ export class Illustrator {
     const u = (value) => ({ value });
     this.copy = pass(COPY_FS, { tSrc: u(null), px: u(new THREE.Vector2()), threshold: u(0) });
     this.blur = pass(BLUR_FS, { tSrc: u(null), dir: u(new THREE.Vector2()), radius: u(1), tilt: u(0) });
+    this.fxaa = pass(FXAA_FS, { tSrc: u(this.graded.texture), px: u(new THREE.Vector2(1 / 4, 1 / 4)) });
 
     const noiseSize = mobile ? 512 : 1024;
     const noise = new THREE.WebGLRenderTarget(noiseSize, noiseSize, {
@@ -239,10 +272,12 @@ export class Illustrator {
   setSize(width, height, dpr) {
     const w = Math.round(width * dpr), h = Math.round(height * dpr);
     this.main.setSize(w, h);
+    this.graded.setSize(w, h);
     for (const t of this.half) t.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
     for (const t of this.quarter) t.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
     this.uniforms.res.value.set(w, h);
     this.uniforms.dpr.value = dpr;
+    this.fxaa.uniforms.px.value.set(1 / w, 1 / h);
   }
 
   draw(material, target) {
@@ -286,6 +321,7 @@ export class Illustrator {
     f.ppu.value = view.ppu;
     f.centre.value.set(view.x, view.z);
     f.halfSize.value.set(view.width / 2 / view.ppu, view.height / 2 / view.ppu);
-    this.draw(this.final, null);
+    this.draw(this.final, this.graded);
+    this.draw(this.fxaa, null);
   }
 }

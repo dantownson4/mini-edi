@@ -173,8 +173,8 @@ window.addEventListener("keydown", (e) => {
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   if (!w || !h) return;
-  // Phones have small CSS viewports (~390x844), so 1.75x-2x DPR stays sharp while keeping total pixels low
-  const maxDpr = IS_MOBILE ? (powerSaver ? 1.75 : 2) : (powerSaver ? 1.25 : 1.5);
+  // Use crisp integer 2x DPR on phones (small CSS viewport avoids scaling shimmer); cap desktop at 1.5x for quiet GPUs
+  const maxDpr = IS_MOBILE ? 2 : (powerSaver ? 1.25 : 1.5);
   const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h);
