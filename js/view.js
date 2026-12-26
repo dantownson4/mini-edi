@@ -6,7 +6,7 @@ import * as THREE from "three";
  */
 
 const TILT = (33 * Math.PI) / 180;      // away from straight down
-const RIGHT_HEADING = (54 * Math.PI) / 180; // compass heading of screen-right: puts runway 06/24 almost level
+const RIGHT_HEADING = Math.PI / 2;      // 90° = true East (true North straight up)
 const DISTANCE = 600;
 
 /** Unit vectors on the ground: screen right, screen up; and towards the camera. */
@@ -15,7 +15,7 @@ export const UP = new THREE.Vector3(-Math.cos(RIGHT_HEADING), 0, -Math.sin(RIGHT
 const TO_CAMERA = UP.clone().multiplyScalar(-Math.sin(TILT)).add(new THREE.Vector3(0, Math.cos(TILT), 0));
 
 const BOUNDS = { x0: -400, x1: 420, z0: -260, z1: 260 };
-export const AIRPORT = { x: 24, z: 4, width: 292, depth: 176 };
+export const AIRPORT = { x: 20, z: 6, width: 270, depth: 195 };
 
 export class MapView {
   constructor(element) {
