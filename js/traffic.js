@@ -1,4 +1,5 @@
 import { EDI, RWY, classifyAircraft, latLonToWorld, rwyToWorld } from "./config.js";
+import { getAirportName } from "./airports.js";
 import { AIRFIELD, STANDS, arrivalPath, departurePath, roundCorners, standDir } from "./layout.js";
 import { along, lengths } from "./meshbuilder.js";
 
@@ -495,8 +496,17 @@ export class TrafficController {
       const verticalRate = Math.round(Number(a.baro_rate ?? a.geom_rate ?? 0));
       const phase = classifyFlightPhase(a.alt_baro, speedKt, verticalRate, distUnits);
 
-      if (a.route && (a.route.from || a.route.to)) {
-        this.routesCache.set(callsign, a.route);
+      const rawRoute = a.route || this.routesCache.get(callsign) || null;
+      const route = rawRoute
+        ? {
+            ...rawRoute,
+            fromName: rawRoute.fromName || getAirportName(rawRoute.from),
+            toName: rawRoute.toName || getAirportName(rawRoute.to),
+          }
+        : null;
+
+      if (route && (route.from || route.to)) {
+        this.routesCache.set(callsign, route);
       } else if (callsign.length >= 4 && !this.routesCache.has(callsign)) {
         needRoutes.push({ callsign, lat: a.lat, lng: a.lon });
       }
@@ -518,7 +528,7 @@ export class TrafficController {
         verticalRate,
         phase,
         stand: phase === "AT GATE" ? nearestStand(pos) : "",
-        route: a.route || this.routesCache.get(callsign) || null,
+        route,
         distUnits,
         isSim: false,
       });

@@ -197,11 +197,11 @@ output { color: var(--yellow); min-width: 36px; text-align: right; }
 .fc-status { display: flex; align-items: center; gap: 9px; padding: 10px 15px 4px; font-size: 17px; color: var(--yellow); }
 .fc-status b { flex: 1; }
 .fc-status .chip:empty { display: none; }
-.fc-route { display: flex; align-items: center; gap: 10px; padding: 3px 15px 9px; }
+.fc-route { display: flex; align-items: flex-start; gap: 10px; padding: 3px 15px 9px; }
 .fc-route b { display: block; font-size: 27px; line-height: 1.1; letter-spacing: -0.01em; }
-.fc-route span { display: block; font-size: 12.5px; color: #dcd9cd; max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-route span { display: block; font-size: 12px; line-height: 1.25; color: #dcd9cd; max-width: 132px; margin-top: 2px; }
 .fc-route div:last-child { text-align: right; }
-.fc-route svg { flex: 1; height: 16px; min-width: 40px; }
+.fc-route svg { flex: 1; height: 16px; min-width: 36px; margin-top: 8px; }
 .matrix { display: block; width: calc(100% - 16px); height: auto; margin: 0 8px; border-radius: 4px; background: #1f2a35; box-shadow: inset 0 0 0 1px #17212b; }
 .fc-facts { display: grid; grid-template-columns: 1.5fr 1fr; gap: 6px 12px; padding: 10px 15px 13px; }
 .fc-facts dt { font-size: 11.5px; color: var(--dim); }

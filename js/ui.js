@@ -1,4 +1,5 @@
 import { AIRCRAFT_NAMES, GATE_SIGNS, PLACES, getAirlineInfo } from "./config.js";
+import { getAirportName } from "./airports.js";
 import { STANDS } from "./layout.js";
 import { drawMatrix } from "./matrix.js";
 
@@ -338,9 +339,9 @@ export class HudController {
     $("fc-route").hidden = !(r && (r.from || r.to));
     if (r) {
       set("fc-from", r.from || "···");
-      set("fc-from-name", r.fromName || "");
+      set("fc-from-name", r.fromName || getAirportName(r.from) || "");
       set("fc-to", r.to || "···");
-      set("fc-to-name", r.toName || "");
+      set("fc-to-name", r.toName || getAirportName(r.to) || "");
     }
     set("fc-type", AIRCRAFT_NAMES[f.typeCode] || f.typeCode || "unknown");
     set("fc-reg", f.reg || "unknown");
