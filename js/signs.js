@@ -51,14 +51,6 @@ export class MapSigns {
     add("24", p.x, p.z, 0.9, RWY_DIR);
     p = rwyToWorld(-52, 13.6);
     add("Taxiway Alpha", p.x, p.z, 0.62, RWY_DIR);
-    const closed = AIRFIELD.crosses.map(([x, z]) => [x / 100, z / 100]);
-    if (closed.length > 1) {
-      const [a, b] = [closed[0], closed.at(-1)];
-      let dx = b[0] - a[0], dz = b[1] - a[1];
-      const l = Math.hypot(dx, dz) || 1;
-      if (dx < 0) { dx = -dx; dz = -dz; }
-      add("Runway 12 / 30 (closed)", (a[0] + b[0]) / 2 + 4.5, (a[1] + b[1]) / 2 - 3, 0.6, { x: dx / l, z: dz / l });
-    }
 
     this.signs = [];
     const sign = (item, cls, label) => {
