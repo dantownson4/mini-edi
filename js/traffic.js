@@ -1,6 +1,6 @@
 import { EDI, RWY, classifyAircraft, latLonToWorld, rwyToWorld } from "./config.js";
 import { getAirportName } from "./airports.js";
-import { AIRFIELD, STANDS, arrivalPath, departurePath, roundCorners, standDir } from "./layout.js";
+import { AIRFIELD, ALL_STANDS, STANDS, arrivalPath, departurePath, roundCorners, standDir } from "./layout.js";
 import { along, lengths } from "./meshbuilder.js";
 
 /**
@@ -59,8 +59,8 @@ const SIM_TEMPLATES = [
 /** Stand number at a parked position, or "" when none is close by. */
 function nearestStand({ x, z }) {
   let best = "", bd = 4;
-  for (const s of STANDS) {
-    const [dx, dz] = standDir(s);
+  for (const s of ALL_STANDS) {
+    const [dx, dz] = s.dir;
     const d = Math.hypot(s.nose[0] - dx * 1.9 - x, s.nose[1] - dz * 1.9 - z);
     if (d < bd) { bd = d; best = s.id; }
   }

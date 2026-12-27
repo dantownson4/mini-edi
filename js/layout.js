@@ -11,15 +11,53 @@ export const AIRFIELD = await (async () => {
 })();
 
 const TAXI = 0, RUNWAY = 1, STAND = 2;
+export const GRAPH_KINDS = { TAXI, RUNWAY, STAND };
 
 const NODES = decode(AIRFIELD.graph.nodes);
 const ADJ = NODES.map(() => []);
-for (const [a, b, kind] of AIRFIELD.graph.edges) {
-  const len = Math.hypot(NODES[a][0] - NODES[b][0], NODES[a][1] - NODES[b][1]);
-  if (len < 1e-6) continue;
-  ADJ[a].push({ to: b, kind, len });
-  ADJ[b].push({ to: a, kind, len });
+const EDGES = [];
+let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+for (const [x, z] of NODES) {
+  if (x < minX) minX = x;
+  if (x > maxX) maxX = x;
+  if (z < minZ) minZ = z;
+  if (z > maxZ) maxZ = z;
 }
+for (const [a, b, kind] of AIRFIELD.graph.edges) {
+  const ax = NODES[a][0], az = NODES[a][1], bx = NODES[b][0], bz = NODES[b][1];
+  const len = Math.hypot(bx - ax, bz - az);
+  if (len < 1e-6) continue;
+  const dx = (bx - ax) / len, dz = (bz - az) / len;
+  const id = EDGES.length;
+  EDGES.push({
+    id, a, b, kind, len, dx, dz,
+    minX: Math.min(ax, bx), maxX: Math.max(ax, bx),
+    minZ: Math.min(az, bz), maxZ: Math.max(az, bz),
+  });
+  ADJ[a].push({ edgeId: id, to: b, kind, len, dx, dz });
+  ADJ[b].push({ edgeId: id, to: a, kind, len, dx: -dx, dz: -dz });
+}
+
+export const GRAPH = {
+  nodes: NODES,
+  edges: EDGES,
+  adj: ADJ,
+  bounds: { minX, maxX, minZ, maxZ },
+};
+
+/** Every painted stand on the airfield, used for snapping parked live aircraft. */
+export const ALL_STANDS = AIRFIELD.stands.map((s) => {
+  const p = decode(s.p);
+  const nose = p[p.length - 1];
+  const r = (s.hdg * Math.PI) / 180;
+  const dir = [Math.sin(r), -Math.cos(r)];
+  let edgeId = -1;
+  if (s.node >= 0) {
+    const e = ADJ[s.node].find((x) => x.kind === STAND) || ADJ[s.node][0];
+    if (e) edgeId = e.edgeId;
+  }
+  return { id: s.id, node: s.node, nose, hdg: s.hdg, dir, edgeId };
+});
 
 // Stands used by the simulator: on the taxi graph, and with overlapping alternates
 // (16A/16B, 310R, 312L ...) reduced to one, because only one can be occupied at a time.
